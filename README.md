@@ -8,3 +8,7 @@ Applications live in `apps/`; reusable packages belong in `packages/`. The model
 
 The [HTTP client guide](packages/http-client/README.md) explains session and
 worklist integration for a same-origin host application.
+
+The [React worklist guide](packages/worklist/README.md) describes embedding,
+styles and tokens. The [embedding lab](apps/worklist-lab/README.md) runs two
+sample hosts against a local server.
