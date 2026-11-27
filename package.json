@@ -8,8 +8,15 @@
   },
   "scripts": {
     "build": "pnpm -r build",
+    "build:packages": "pnpm -r --filter './packages/**' build",
     "check": "biome check --error-on-warnings . && pnpm build && vitest run",
-    "test": "pnpm --filter @getriebe/http-client build && vitest run"
+    "dev": "pnpm --filter @getriebe/backoffice dev",
+    "dev:worklist": "pnpm build:packages && pnpm --filter @getriebe/worklist-lab dev",
+    "format": "biome format --write .",
+    "lint": "biome lint --error-on-warnings .",
+    "test": "pnpm build:packages && vitest run",
+    "test:watch": "pnpm build:packages && vitest watch",
+    "typecheck": "pnpm build:packages && pnpm -r --filter './apps/**' typecheck"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

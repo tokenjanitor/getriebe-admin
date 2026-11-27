@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --project tsconfig.json && vite build",
-    "dev": "vite"
+    "build": "pnpm typecheck && vite build",
+    "dev": "vite",
+    "test": "pnpm -w exec vitest run apps/backoffice",
+    "typecheck": "tsc --project tsconfig.json"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

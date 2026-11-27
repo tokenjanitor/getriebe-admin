@@ -7,8 +7,7 @@ build the packages, then run:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build
-pnpm --filter @getriebe/worklist-lab dev
+pnpm dev:worklist
 ```
 
 The development server listens on loopback and proxies `/api` to

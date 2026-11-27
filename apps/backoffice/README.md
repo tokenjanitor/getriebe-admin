@@ -5,7 +5,7 @@ and a read-only instance detail. Sign in with a Getriebe administrator account.
 The UI refreshes the first page automatically and provides manual refresh and
 pagination. It does not mark problems as resolved or repeat service tasks.
 
-Start the Getriebe server locally, then run `pnpm --filter @getriebe/backoffice dev`.
+Start the Getriebe server locally, then run `pnpm dev` from the UI workspace root.
 The Vite development server listens on loopback and proxies `/api` to
 `http://127.0.0.1:3000`; set `GETRIEBE_API_ORIGIN` to use another local server.
 The development proxy forwards a browser origin only after matching its own

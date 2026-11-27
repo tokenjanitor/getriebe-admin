@@ -12,7 +12,8 @@
     "./theme.css": "./src/theme.css"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "pnpm --filter @getriebe/http-client build && pnpm -w exec vitest run packages/worklist"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

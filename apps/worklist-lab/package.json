@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json && vite build",
-    "dev": "vite"
+    "build": "pnpm typecheck && vite build",
+    "dev": "vite",
+    "typecheck": "tsc --project tsconfig.json"
   },
   "dependencies": {
     "@getriebe/http-client": "workspace:*",
