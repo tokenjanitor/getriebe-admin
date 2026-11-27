@@ -226,6 +226,8 @@ importers:
         specifier: ^31.0.1
         version: 31.0.1
 
+  packages/http-client: {}
+
 packages:
 
   '@babel/code-frame@7.29.7':
