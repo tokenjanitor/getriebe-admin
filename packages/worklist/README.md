@@ -28,8 +28,9 @@ defaults to 25. A refresh replaces previously loaded pages; filters apply only
 to the loaded pages. Available means the server offered `claim`; assigned
 includes personal assignments and claimed tasks. The server's actions can
 change between rendering and a command. On a conflict the component reports
-it and reloads; it never retries the action. After a command and refresh, focus
-moves to the task’s Open button, or Refresh if the task is no longer shown.
+it and reloads; it never retries the action. After a command and successful refresh, keyboard focus returns to the task’s
+Open button, or Refresh if the task is no longer shown. The component does not
+move focus if the user has moved it elsewhere while the request was in flight.
 A 401 notifies the host.
 
 Import the functional CSS even when replacing the optional theme. It scopes its

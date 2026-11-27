@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, test, vi } from "vitest";
 import { App } from "./App.js";
 
@@ -59,4 +65,61 @@ test("a non-administrator can sign out and switch accounts", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   assert.ok(await screen.findByRole("button", { name: "Sign in" }));
   assert.equal(fetch.mock.calls[2]?.[0], "/api/v1/logout");
+});
+
+test("ignores an old refresh after logout", async () => {
+  let resolveOld!: (value: Response) => void;
+  const old = new Promise<Response>((resolve) => {
+    resolveOld = resolve;
+  });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ items: [] }))
+    .mockReturnValueOnce(old)
+    .mockResolvedValueOnce(Response.json({ csrfToken: "token" }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetch);
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  await screen.findByRole("button", { name: "Sign in" });
+  await act(async () => resolveOld(Response.json({ items: [] })));
+  assert.ok(screen.getByRole("button", { name: "Sign in" }));
+});
+
+test("clears the old instance detail when a session expires and another login succeeds", async () => {
+  const entry = {
+    id: "p",
+    modelId: "m",
+    versionId: "v",
+    instanceId: "old",
+    title: "Problem",
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ items: [entry] }))
+    .mockResolvedValueOnce(
+      Response.json({ id: "old", status: "running", issues: [] }),
+    )
+    .mockResolvedValueOnce(new Response("{}", { status: 401 }))
+    .mockResolvedValueOnce(Response.json({ csrfToken: "t" }))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json({ items: [] }));
+  vi.stubGlobal("fetch", fetch);
+  render(<App />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "View instance old" }),
+  );
+  await screen.findByText("Status: running");
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await screen.findByRole("button", { name: "Sign in" });
+  fireEvent.change(screen.getByLabelText("Username"), {
+    target: { value: "admin" },
+  });
+  fireEvent.change(screen.getByLabelText("Password"), {
+    target: { value: "password" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByText("No open problems");
+  assert.equal(screen.queryByText("Status: running"), null);
 });

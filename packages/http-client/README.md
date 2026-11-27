@@ -2,7 +2,8 @@
 
 This browser client targets the Getriebe HTTP server through the same origin as
 its host application. The host owns sign-in and supplies the client to any
-embedded component. The browser stores the session cookie; do not copy it or
+embedded component. Requests are anchored at the page origin and use same-origin fetch mode. The
+browser stores the session cookie; do not copy it or
 place credentials inside a worklist. Configure a same-origin absolute API path
 when the API is routed somewhere other than `/api/v1`.
 

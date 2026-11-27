@@ -35,7 +35,11 @@ export function Worklist({
   const expired = useRef(false);
   const refreshButton = useRef<HTMLButtonElement>(null);
   const openButtons = useRef(new Map<string, HTMLElement>());
-  const pendingFocus = useRef<string | null>(null);
+  const pendingFocus = useRef<{ taskId: string; origin: Element } | null>(null);
+  const conflictNotice = useRef(false);
+  const [staleActions, setStaleActions] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
   const sessionCallback = useRef(onSessionExpired);
   sessionCallback.current = onSessionExpired;
 
@@ -62,10 +66,23 @@ export function Worklist({
         if (epoch.current !== current) return;
         setPage(result);
         setView("ready");
-        setMessage(notice);
+        setStaleActions(new Set());
+        setMessage(
+          notice ||
+            (conflictNotice.current
+              ? "The task changed. The list has been refreshed."
+              : ""),
+        );
+        conflictNotice.current = false;
       } catch (error) {
         if (epoch.current !== current) return;
-        report(error, "The worklist could not be loaded. Try again.");
+        pendingFocus.current = null;
+        report(
+          error,
+          conflictNotice.current
+            ? "The task changed. Refresh failed. Try again."
+            : "The worklist could not be loaded. Try again.",
+        );
         setView((previous) => (previous === "loading" ? "error" : previous));
       } finally {
         if (epoch.current === current) {
@@ -77,30 +94,45 @@ export function Worklist({
     [client, pageSize, report],
   );
 
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new client defines a new session.
   useEffect(() => {
     epoch.current += 1;
     active.current = false;
     expired.current = false;
+    conflictNotice.current = false;
+    pendingFocus.current = null;
+    setStaleActions(new Set());
     setView("loading");
     setPage({ items: [] });
     setMessage("");
-    void refresh();
-    const timer =
-      refreshIntervalMs > 0
-        ? window.setInterval(() => void refresh(), refreshIntervalMs)
-        : undefined;
+    void refreshRef.current();
     return () => {
       epoch.current += 1;
-      if (timer !== undefined) window.clearInterval(timer);
+      pendingFocus.current = null;
     };
+  }, [client]);
+
+  useEffect(() => {
+    if (refreshIntervalMs <= 0) return;
+    const timer = window.setInterval(() => void refresh(), refreshIntervalMs);
+    return () => window.clearInterval(timer);
   }, [refresh, refreshIntervalMs]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus follows the rendered page after an action.
   useEffect(() => {
-    if (pendingFocus.current !== null && view === "ready") {
-      (
-        openButtons.current.get(pendingFocus.current) ?? refreshButton.current
-      )?.focus();
+    const pending = pendingFocus.current;
+    if (pending !== null && view === "ready") {
+      if (
+        document.activeElement === pending.origin ||
+        document.activeElement === document.body
+      ) {
+        (
+          openButtons.current.get(pending.taskId) ?? refreshButton.current
+        )?.focus();
+      }
       pendingFocus.current = null;
     }
   }, [page, view]);
@@ -125,10 +157,15 @@ export function Worklist({
           ),
         ],
       }));
-      setMessage("");
+      if (!conflictNotice.current) setMessage("");
     } catch (error) {
       if (current === epoch.current)
-        report(error, "More tasks could not be loaded. Try again.");
+        report(
+          error,
+          conflictNotice.current
+            ? "The task changed. Refresh failed. Try again."
+            : "More tasks could not be loaded. Try again.",
+        );
     } finally {
       if (current === epoch.current) {
         active.current = false;
@@ -137,8 +174,13 @@ export function Worklist({
     }
   }
 
-  async function act(item: TaskSummary, action: "claim" | "release") {
-    if (active.current || expired.current) return;
+  async function act(
+    item: TaskSummary,
+    action: "claim" | "release",
+    trigger: HTMLElement,
+  ) {
+    if (active.current || expired.current || staleActions.has(item.id)) return;
+    const restoreFocus = document.activeElement === trigger;
     active.current = true;
     setBusy(true);
     const current = epoch.current;
@@ -147,9 +189,12 @@ export function Worklist({
       await client[action](item.id);
     } catch (error) {
       if (current !== epoch.current) return;
-      if (error instanceof GetriebeError && error.kind === "conflict")
+      if (error instanceof GetriebeError && error.kind === "conflict") {
+        conflictNotice.current = true;
+        setStaleActions((previous) => new Set([...previous, item.id]));
+        setMessage("The task changed. Refreshing the list.");
         notice = "The task changed. The list has been refreshed.";
-      else {
+      } else {
         notice = "The action could not be completed. Refresh and try again.";
         report(error, notice);
       }
@@ -160,7 +205,9 @@ export function Worklist({
       }
     }
     if (current === epoch.current && !expired.current) {
-      pendingFocus.current = item.id;
+      pendingFocus.current = restoreFocus
+        ? { taskId: item.id, origin: trigger }
+        : null;
       await refresh(notice);
     }
   }
@@ -246,8 +293,10 @@ export function Worklist({
                     {item.actions.includes("claim") && (
                       <Button
                         className="gt-worklist__button"
-                        disabled={busy}
-                        onClick={() => void act(item, "claim")}
+                        disabled={busy || staleActions.has(item.id)}
+                        onClick={(event) =>
+                          void act(item, "claim", event.currentTarget)
+                        }
                       >
                         Claim
                       </Button>
@@ -255,8 +304,10 @@ export function Worklist({
                     {item.actions.includes("release") && (
                       <Button
                         className="gt-worklist__button"
-                        disabled={busy}
-                        onClick={() => void act(item, "release")}
+                        disabled={busy || staleActions.has(item.id)}
+                        onClick={(event) =>
+                          void act(item, "release", event.currentTarget)
+                        }
                       >
                         Release
                       </Button>

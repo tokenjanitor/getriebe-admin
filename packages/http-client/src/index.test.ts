@@ -17,7 +17,13 @@ test("uses session-bound CSRF tokens and encodes task IDs", async () => {
   const send = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ csrfToken: "anonymous" }))
-    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(
+      Response.json({
+        user: { id: "u", username: "reviewer", displayName: "Reviewer" },
+        roles: [],
+        permissions: [],
+      }),
+    )
     .mockResolvedValueOnce(Response.json({ csrfToken: "authenticated" }))
     .mockResolvedValueOnce(Response.json(sample));
   const client = createGetriebeClient({ fetch: send });
@@ -86,5 +92,88 @@ test("rejects non-local API paths", () => {
   assert.throws(
     () => createGetriebeClient({ apiPath: "//example.com/api" }),
     TypeError,
+  );
+});
+
+test("rejects optional task fields whose runtime types contradict the public type", async () => {
+  for (const invalid of [
+    { assignee: { id: "u", displayName: 42 } },
+    { role: { key: "r", name: {} } },
+  ]) {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ items: [{ ...sample, ...invalid }] }),
+      );
+    await assert.rejects(
+      createGetriebeClient({ fetch: send }).worklist(),
+      (error: unknown) =>
+        error instanceof GetriebeError && error.kind === "invalid-response",
+    );
+  }
+});
+
+test("rejects login success without a valid profile", async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ csrfToken: "t" }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await assert.rejects(
+    createGetriebeClient({ fetch: send }).login("u", "p"),
+    (error: unknown) =>
+      error instanceof GetriebeError && error.kind === "invalid-response",
+  );
+});
+
+test("anchors requests at the page origin and requires same-origin fetch mode", async () => {
+  vi.stubGlobal("location", { origin: "https://app.example" });
+  try {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ items: [] }));
+    await createGetriebeClient({ fetch: send }).worklist();
+    assert.equal(
+      send.mock.calls[0]?.[0],
+      "https://app.example/api/v1/worklist",
+    );
+    assert.equal(send.mock.calls[0]?.[1]?.mode, "same-origin");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("rejects path control characters that URL parsing could reinterpret", () => {
+  assert.throws(
+    () => createGetriebeClient({ apiPath: "/\n/other.example/api" }),
+    TypeError,
+  );
+});
+
+test.each([
+  {},
+  {
+    user: { id: "u", username: "reviewer", displayName: 1 },
+    roles: [],
+    permissions: [],
+  },
+  {
+    user: { id: "u", username: "reviewer", displayName: "Reviewer" },
+    roles: [5],
+    permissions: [],
+  },
+  {
+    user: { id: "u", username: "reviewer", displayName: "Reviewer" },
+    roles: [],
+    permissions: ["unknown"],
+  },
+])("rejects a malformed login profile", async (body) => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ csrfToken: "t" }))
+    .mockResolvedValueOnce(Response.json(body));
+  await assert.rejects(
+    createGetriebeClient({ fetch: send }).login("u", "p"),
+    (error: unknown) =>
+      error instanceof GetriebeError && error.kind === "invalid-response",
   );
 });

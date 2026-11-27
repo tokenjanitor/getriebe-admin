@@ -1,6 +1,12 @@
 import { Button } from "@base-ui/react/button";
 import { Field } from "@base-ui/react/field";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ApiError,
   instance,
@@ -23,92 +29,127 @@ export function App() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
 
+  const session = useRef(0);
+  const clearSession = useCallback(() => {
+    session.current += 1;
+    setPage({ items: [] });
+    setDetail(undefined);
+    setMessage("");
+    setPassword("");
+    setBusy(false);
+    setScreen("login");
+  }, []);
+
   const refresh = useCallback(async () => {
+    const current = session.current;
     try {
       const result = await problems();
+      if (current !== session.current) return;
       setPage(result);
       setMessage("");
       setScreen("ready");
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) setScreen("login");
-      else if (error instanceof ApiError && error.status === 403)
+      if (current !== session.current) return;
+      if (error instanceof ApiError && error.status === 401) clearSession();
+      else if (error instanceof ApiError && error.status === 403) {
+        session.current += 1;
+        setPage({ items: [] });
+        setDetail(undefined);
+        setBusy(false);
         setScreen("forbidden");
-      else {
+      } else {
         setMessage(
           "The problem list could not be loaded. Check the connection and try again.",
         );
-        setScreen((current) => (current === "ready" ? current : "error"));
+        setScreen((previous) => (previous === "ready" ? previous : "error"));
       }
     }
-  }, []);
+  }, [clearSession]);
 
   useEffect(() => {
     void refresh();
+    return () => {
+      session.current += 1;
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (screen !== "ready") return;
     const timer = window.setInterval(() => void refresh(), 30_000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, screen]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    clearSession();
+    const current = session.current;
     setBusy(true);
-    setMessage("");
     try {
       await login(username, password);
-      setPassword("");
+      if (current !== session.current) return;
       await refresh();
     } catch (error) {
+      if (current !== session.current) return;
       setMessage(
         error instanceof ApiError && error.status === 401
           ? "Sign in failed. Check your username and password and try again."
           : "Sign in could not be completed. Check the connection and try again.",
       );
     } finally {
-      setBusy(false);
+      if (current === session.current) setBusy(false);
     }
   }
 
   async function signOut() {
+    clearSession();
+    const current = session.current;
     setBusy(true);
     try {
       await logout();
-      setPage({ items: [] });
-      setDetail(undefined);
-      setUsername("");
-      setMessage("");
-      setScreen("login");
+      if (current === session.current) setUsername("");
     } catch {
-      setMessage(
-        "Sign out could not be completed. Check the connection and try again.",
-      );
+      if (current === session.current)
+        setMessage(
+          "Sign out could not be completed. Check the connection and try again.",
+        );
     } finally {
-      setBusy(false);
+      if (current === session.current) setBusy(false);
     }
   }
 
   async function more() {
     if (!page.nextCursor) return;
+    const current = session.current;
     setBusy(true);
     try {
       const next = await problems(page.nextCursor);
+      if (current !== session.current) return;
       setPage({ ...next, items: [...page.items, ...next.items] });
-    } catch {
-      setMessage("More problems could not be loaded. Try again.");
+    } catch (error) {
+      if (current !== session.current) return;
+      if (error instanceof ApiError && error.status === 401) clearSession();
+      else setMessage("More problems could not be loaded. Try again.");
     } finally {
-      setBusy(false);
+      if (current === session.current) setBusy(false);
     }
   }
 
   async function open(problem: Problem) {
+    const current = session.current;
     setBusy(true);
     setMessage("");
     try {
-      setDetail(await instance(problem.instanceId));
-    } catch {
-      setMessage(
-        "The process instance could not be opened. It may no longer be available.",
-      );
+      const result = await instance(problem.instanceId);
+      if (current === session.current) setDetail(result);
+    } catch (error) {
+      if (current !== session.current) return;
+      if (error instanceof ApiError && error.status === 401) clearSession();
+      else
+        setMessage(
+          "The process instance could not be opened. It may no longer be available.",
+        );
     } finally {
-      setBusy(false);
+      if (current === session.current) setBusy(false);
     }
   }
 

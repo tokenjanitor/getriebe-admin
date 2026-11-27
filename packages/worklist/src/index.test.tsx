@@ -91,7 +91,9 @@ test("reports a competing action and refreshes the server state", async () => {
       refreshIntervalMs={0}
     />,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Claim" }));
+  const claim = await screen.findByRole("button", { name: "Claim" });
+  claim.focus();
+  fireEvent.click(claim);
   assert.ok(await screen.findByRole("alert"));
   await screen.findByText("Approval");
   assert.ok(screen.getByRole("button", { name: "Release" }));
@@ -186,5 +188,115 @@ test("keeps an action error visible after refreshing", async () => {
     await screen.findByText(
       "The action could not be completed. Refresh and try again.",
     ),
+  );
+});
+
+test("keeps a conflicting action disabled and reports the conflict when refresh fails", async () => {
+  const api = client();
+  vi.mocked(api.worklist)
+    .mockResolvedValueOnce({ items: [available] })
+    .mockRejectedValueOnce(new Error("offline"));
+  vi.mocked(api.claim).mockRejectedValueOnce(
+    new GetriebeError("conflict", "conflict", 409),
+  );
+  render(
+    <Worklist
+      client={api}
+      onOpenTask={vi.fn()}
+      onSessionExpired={vi.fn()}
+      refreshIntervalMs={0}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Claim" }));
+  await waitFor(() =>
+    assert.equal(vi.mocked(api.worklist).mock.calls.length, 2),
+  );
+  assert.match(
+    (await screen.findByRole("alert")).textContent ?? "",
+    /changed/i,
+  );
+  assert.equal(
+    screen.getByRole("button", { name: "Claim" }).hasAttribute("disabled"),
+    true,
+  );
+});
+
+test("changing the polling interval does not restart an expired session", async () => {
+  const api = client();
+  vi.mocked(api.worklist).mockRejectedValue(
+    new GetriebeError("unauthenticated", "expired", 401),
+  );
+  const expired = vi.fn();
+  const props = { client: api, onOpenTask: vi.fn(), onSessionExpired: expired };
+  const { rerender } = render(<Worklist {...props} refreshIntervalMs={0} />);
+  await screen.findByText("Your session has ended. Sign in again.");
+  rerender(<Worklist {...props} refreshIntervalMs={20} />);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(vi.mocked(api.worklist).mock.calls.length, 1);
+  assert.equal(expired.mock.calls.length, 1);
+});
+
+test("a later poll does not steal focus after the action refresh fails", async () => {
+  const api = client();
+  vi.mocked(api.worklist)
+    .mockResolvedValueOnce({ items: [available] })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({ items: [available] });
+  const { container } = render(
+    <>
+      <button type="button">Host control</button>
+      <Worklist
+        client={api}
+        onOpenTask={vi.fn()}
+        onSessionExpired={vi.fn()}
+        refreshIntervalMs={80}
+      />
+    </>,
+  );
+  const claim = await screen.findByRole("button", { name: "Claim" });
+  claim.focus();
+  fireEvent.click(claim);
+  await waitFor(() =>
+    assert.equal(vi.mocked(api.worklist).mock.calls.length >= 2, true),
+  );
+  const host = screen.getByRole("button", { name: "Host control" });
+  host.focus();
+  await waitFor(() =>
+    assert.ok(vi.mocked(api.worklist).mock.calls.length >= 3),
+  );
+  assert.equal(document.activeElement === host, true);
+  assert.ok(container);
+});
+
+test("a successful refresh unlocks an action after a conflict", async () => {
+  const api = client();
+  vi.mocked(api.worklist)
+    .mockResolvedValueOnce({ items: [available] })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ items: [available] });
+  vi.mocked(api.claim).mockRejectedValueOnce(
+    new GetriebeError("conflict", "conflict", 409),
+  );
+  render(
+    <Worklist
+      client={api}
+      onOpenTask={vi.fn()}
+      onSessionExpired={vi.fn()}
+      refreshIntervalMs={0}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Claim" }));
+  await screen.findByText("The task changed. Refresh failed. Try again.");
+  assert.equal(
+    (screen.getByRole("button", { name: "Claim" }) as HTMLButtonElement)
+      .disabled,
+    true,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await screen.findByText("The task changed. The list has been refreshed.");
+  assert.equal(
+    (screen.getByRole("button", { name: "Claim" }) as HTMLButtonElement)
+      .disabled,
+    false,
   );
 });
