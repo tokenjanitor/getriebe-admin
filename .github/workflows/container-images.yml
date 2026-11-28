@@ -1,6 +1,6 @@
 name: Container image
 
-'on':
+"on":
   workflow_dispatch:
     inputs:
       publish:
