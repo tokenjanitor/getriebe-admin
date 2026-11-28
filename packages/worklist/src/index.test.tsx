@@ -106,6 +106,41 @@ test("reports a competing action and refreshes the server state", async () => {
   );
 });
 
+test("shows a local deadline and clears actions after a timer wins", async () => {
+  const api = client();
+  const dueAt = "2026-01-01T13:05:42.123Z";
+  vi.mocked(api.worklist)
+    .mockResolvedValueOnce({ items: [{ ...available, dueAt }] })
+    .mockResolvedValueOnce({
+      items: [{ ...available, dueAt, state: "withdrawn" }],
+    });
+  vi.mocked(api.claim).mockRejectedValueOnce(
+    new GetriebeError(
+      "conflict",
+      "withdrawn",
+      409,
+      "https://tokenjanitor.github.io/getriebe/problems/task-withdrawn",
+    ),
+  );
+  const { container } = render(
+    <Worklist
+      client={api}
+      onOpenTask={vi.fn()}
+      onSessionExpired={vi.fn()}
+      refreshIntervalMs={0}
+    />,
+  );
+  const claim = await screen.findByRole("button", { name: "Claim" });
+  const time = container.querySelector("time");
+  assert.equal(time?.dateTime, dueAt);
+  assert.ok(time?.textContent);
+  assert.notEqual(time.textContent, dueAt);
+  fireEvent.click(claim);
+  await screen.findByText("The task was withdrawn at its deadline.");
+  assert.equal(screen.queryByRole("button", { name: "Claim" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Open" }), null);
+});
+
 test("notifies the host once when the session expires", async () => {
   const api = client();
   vi.mocked(api.worklist).mockRejectedValue(

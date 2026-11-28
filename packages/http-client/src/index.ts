@@ -6,6 +6,7 @@ export interface TaskSummary {
   readonly bpmnElementId: string;
   readonly state: string;
   readonly createdAt: string;
+  readonly dueAt?: string;
   readonly actions: readonly string[];
   readonly assignee?: { readonly id: string; readonly displayName?: string };
   readonly role?: { readonly key: string; readonly name?: string };
@@ -66,6 +67,15 @@ function task(value: unknown): TaskSummary {
     !value.actions.every((v: unknown) => typeof v === "string")
   )
     throw new GetriebeError("invalid-response", "Invalid task response");
+  const dueAt = value.dueAt;
+  if (
+    dueAt !== undefined &&
+    (typeof dueAt !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(dueAt) ||
+      !Number.isFinite(Date.parse(dueAt)) ||
+      new Date(dueAt).toISOString() !== dueAt)
+  )
+    throw new GetriebeError("invalid-response", "Invalid task due time");
   let assignee: TaskSummary["assignee"];
   if (value.assignee !== undefined) {
     if (
@@ -103,6 +113,7 @@ function task(value: unknown): TaskSummary {
     bpmnElementId: value.bpmnElementId,
     state: value.state,
     createdAt: value.createdAt,
+    ...(dueAt === undefined ? {} : { dueAt }),
     actions: value.actions,
     ...(assignee === undefined ? {} : { assignee }),
     ...(role === undefined ? {} : { role }),

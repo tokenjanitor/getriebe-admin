@@ -99,6 +99,8 @@ test("rejects optional task fields whose runtime types contradict the public typ
   for (const invalid of [
     { assignee: { id: "u", displayName: 42 } },
     { role: { key: "r", name: {} } },
+    { dueAt: "2026-02-30T23:00:00.000Z" },
+    { dueAt: 42 },
   ]) {
     const send = vi
       .fn<typeof fetch>()
@@ -111,6 +113,16 @@ test("rejects optional task fields whose runtime types contradict the public typ
         error instanceof GetriebeError && error.kind === "invalid-response",
     );
   }
+});
+
+test("preserves a server deadline and the withdrawn task state", async () => {
+  const dueAt = "2026-01-01T13:05:42.123Z";
+  const withdrawn = { ...sample, state: "withdrawn", dueAt, actions: [] };
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ items: [withdrawn] }));
+  const client = createGetriebeClient({ fetch: send });
+  assert.deepEqual((await client.worklist()).items, [withdrawn]);
 });
 
 test("rejects login success without a valid profile", async () => {

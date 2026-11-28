@@ -18,6 +18,16 @@ export interface WorklistProps {
 type Filter = "all" | "available" | "assigned";
 type View = "loading" | "ready" | "error" | "expired";
 
+const localDeadline = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  timeZoneName: "short",
+});
+
 export function Worklist({
   client,
   onOpenTask,
@@ -190,10 +200,18 @@ export function Worklist({
     } catch (error) {
       if (current !== epoch.current) return;
       if (error instanceof GetriebeError && error.kind === "conflict") {
+        const withdrawn =
+          error.problemType?.endsWith("/task-withdrawn") === true;
         conflictNotice.current = true;
         setStaleActions((previous) => new Set([...previous, item.id]));
-        setMessage("The task changed. Refreshing the list.");
-        notice = "The task changed. The list has been refreshed.";
+        setMessage(
+          withdrawn
+            ? "The task was withdrawn. Refreshing the list."
+            : "The task changed. Refreshing the list.",
+        );
+        notice = withdrawn
+          ? "The task was withdrawn at its deadline."
+          : "The task changed. The list has been refreshed.";
       } else {
         notice = "The action could not be completed. Refresh and try again.";
         report(error, notice);
@@ -214,10 +232,11 @@ export function Worklist({
 
   const items = page.items.filter(
     (item) =>
-      filter === "all" ||
-      (filter === "available"
-        ? item.actions.includes("claim")
-        : item.assignee !== undefined),
+      item.state !== "withdrawn" &&
+      (filter === "all" ||
+        (filter === "available"
+          ? item.actions.includes("claim")
+          : item.assignee !== undefined)),
   );
   return (
     <section className="gt-worklist" aria-label="Worklist">
@@ -278,6 +297,14 @@ export function Worklist({
                       Process {item.modelId} · Instance {item.instanceId}
                     </p>
                     <p>{item.assignee ? "Assigned" : "Available"}</p>
+                    {item.dueAt !== undefined && (
+                      <p>
+                        Due{" "}
+                        <time dateTime={item.dueAt}>
+                          {localDeadline.format(new Date(item.dueAt))}
+                        </time>
+                      </p>
+                    )}
                   </div>
                   <div className="gt-worklist__actions">
                     <Button
