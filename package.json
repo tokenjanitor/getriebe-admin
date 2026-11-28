@@ -16,7 +16,8 @@
     "lint": "biome lint --error-on-warnings .",
     "test": "pnpm build:packages && vitest run",
     "test:watch": "pnpm build:packages && vitest watch",
-    "typecheck": "pnpm build:packages && pnpm -r --filter './apps/**' typecheck"
+    "typecheck": "pnpm build:packages && pnpm -r --filter './apps/**' typecheck",
+    "registry:auth": "npx --yes google-artifactregistry-auth@3.5.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
