@@ -29,3 +29,22 @@ worklist integration for a same-origin host application.
 The [React worklist guide](packages/worklist/README.md) describes embedding,
 styles and tokens. The [embedding lab](apps/worklist-lab/README.md) runs two
 sample hosts against a local server.
+
+## Container image
+
+Build and run the browser applications locally:
+
+```sh
+docker build -t getriebe-ui .
+docker run --rm -p 127.0.0.1:8080:8080 getriebe-ui
+```
+
+The image serves the backoffice at `/backoffice/` and the worklist embedding
+lab at `/worklist/` on port 8080. For a connected deployment, forward these
+paths to the UI with their prefixes intact and route `/api/v1` to the Effect
+server through the same browser origin.
+
+The **Container image** GitHub Actions workflow builds for `linux/amd64` and
+`linux/arm64`. A manual run exports an OCI archive. To publish to GHCR, run
+the workflow on `main` with `publish` enabled. The run summary reports the
+image digest for deployment.
