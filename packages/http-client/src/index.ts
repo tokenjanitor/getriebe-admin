@@ -7,6 +7,11 @@ export interface TaskSummary {
   readonly state: string;
   readonly createdAt: string;
   readonly dueAt?: string;
+  readonly multiInstance?: {
+    readonly roundId: string;
+    readonly index: number;
+    readonly item: string;
+  };
   readonly actions: readonly string[];
   readonly assignee?: { readonly id: string; readonly displayName?: string };
   readonly role?: { readonly key: string; readonly name?: string };
@@ -76,6 +81,28 @@ function task(value: unknown): TaskSummary {
       new Date(dueAt).toISOString() !== dueAt)
   )
     throw new GetriebeError("invalid-response", "Invalid task due time");
+  let multiInstance: TaskSummary["multiInstance"];
+  if (value.multiInstance !== undefined) {
+    const member = value.multiInstance;
+    if (
+      !record(member) ||
+      typeof member.roundId !== "string" ||
+      member.roundId.length === 0 ||
+      typeof member.index !== "number" ||
+      !Number.isSafeInteger(member.index) ||
+      member.index < 0 ||
+      typeof member.item !== "string"
+    )
+      throw new GetriebeError(
+        "invalid-response",
+        "Invalid task round metadata",
+      );
+    multiInstance = {
+      roundId: member.roundId,
+      index: member.index,
+      item: member.item,
+    };
+  }
   let assignee: TaskSummary["assignee"];
   if (value.assignee !== undefined) {
     if (
@@ -114,6 +141,7 @@ function task(value: unknown): TaskSummary {
     state: value.state,
     createdAt: value.createdAt,
     ...(dueAt === undefined ? {} : { dueAt }),
+    ...(multiInstance === undefined ? {} : { multiInstance }),
     actions: value.actions,
     ...(assignee === undefined ? {} : { assignee }),
     ...(role === undefined ? {} : { role }),

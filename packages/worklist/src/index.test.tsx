@@ -106,6 +106,32 @@ test("reports a competing action and refreshes the server state", async () => {
   );
 });
 
+test("distinguishes members of the same parallel review", async () => {
+  const api = client();
+  const reviews: TaskSummary[] = [
+    {
+      ...available,
+      multiInstance: { roundId: "round", index: 0, item: "budget" },
+    },
+    {
+      ...available,
+      id: "two",
+      multiInstance: { roundId: "round", index: 1, item: "einkauf" },
+    },
+  ];
+  vi.mocked(api.worklist).mockResolvedValue({ items: reviews });
+  render(
+    <Worklist
+      client={api}
+      onOpenTask={vi.fn()}
+      onSessionExpired={vi.fn()}
+      refreshIntervalMs={0}
+    />,
+  );
+  assert.ok(await screen.findByRole("heading", { name: "Review · budget" }));
+  assert.ok(await screen.findByRole("heading", { name: "Review · einkauf" }));
+});
+
 test("shows a local deadline and clears actions after a timer wins", async () => {
   const api = client();
   const dueAt = "2026-01-01T13:05:42.123Z";

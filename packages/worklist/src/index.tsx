@@ -292,7 +292,12 @@ export function Worklist({
               {items.map((item) => (
                 <li className="gt-worklist__item" key={item.id}>
                   <div>
-                    <h3>{item.bpmnElementId}</h3>
+                    <h3>
+                      {item.bpmnElementId}
+                      {item.multiInstance === undefined
+                        ? ""
+                        : ` · ${item.multiInstance.item}`}
+                    </h3>
                     <p>
                       Process {item.modelId} · Instance {item.instanceId}
                     </p>

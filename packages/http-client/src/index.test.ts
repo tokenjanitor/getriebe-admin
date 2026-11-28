@@ -125,6 +125,20 @@ test("preserves a server deadline and the withdrawn task state", async () => {
   assert.deepEqual((await client.worklist()).items, [withdrawn]);
 });
 
+test("reads a parallel review member from the worklist response", async () => {
+  const review = {
+    ...sample,
+    multiInstance: { roundId: "round", index: 0, item: "budget" },
+  };
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ items: [review] }));
+  assert.deepEqual(
+    (await createGetriebeClient({ fetch: send }).worklist()).items,
+    [review],
+  );
+});
+
 test("rejects login success without a valid profile", async () => {
   const send = vi
     .fn<typeof fetch>()
