@@ -52,24 +52,56 @@ function scopeLabel(
     .join(" / ");
 }
 
+function caller(scopePath: Activity["scopePath"]) {
+  return scopePath?.find((scope) => scope.targetVersionId !== undefined)
+    ?.bpmnElementId;
+}
+
+function diagramActivity(item: Activity, versionId: string | undefined) {
+  return item.versionId === versionId
+    ? item.bpmnElementId
+    : caller(item.scopePath);
+}
+
+function activityForIssue(
+  issue: { taskId?: string; serviceExecutionId?: string },
+  items: readonly Activity[],
+) {
+  return items.find(
+    (item) => item.id === (issue.serviceExecutionId ?? issue.taskId),
+  );
+}
+
 function diagramStates(
   items: readonly Activity[],
-  issues: readonly { bpmnElementId?: string }[],
+  issues: readonly {
+    bpmnElementId?: string;
+    taskId?: string;
+    serviceExecutionId?: string;
+  }[],
   joins: readonly WaitingJoin[],
+  versionId: string | undefined,
 ) {
   const states = new Map<string, DiagramState>();
   for (const item of items) {
+    if (item.versionId !== versionId) continue;
     if (item.state === "completed") states.set(item.bpmnElementId, "completed");
     if (item.state === "withdrawn" && !states.has(item.bpmnElementId))
       states.set(item.bpmnElementId, "withdrawn");
   }
   for (const item of items) {
-    if (item.state !== "completed" && item.state !== "withdrawn")
-      states.set(item.bpmnElementId, "open");
+    const element = diagramActivity(item, versionId);
+    if (element && item.state !== "completed" && item.state !== "withdrawn")
+      states.set(element, "open");
   }
-  for (const join of joins) states.set(join.bpmnElementId, "waiting");
+  for (const join of joins)
+    states.set(caller(join.scopePath) ?? join.bpmnElementId, "waiting");
   for (const issue of issues) {
-    if (issue.bpmnElementId) states.set(issue.bpmnElementId, "problem");
+    const item = activityForIssue(issue, items);
+    const element = item
+      ? diagramActivity(item, versionId)
+      : issue.bpmnElementId;
+    if (element) states.set(element, "problem");
   }
   return states;
 }
@@ -236,28 +268,42 @@ export function Instance({
   const items = view?.history?.activities ?? detail?.activities ?? [];
   const joins = view?.history?.waitingJoins ?? [];
   const issues = detail?.issues ?? [];
-  const states = diagramStates(items, issues, joins);
+  const versionId = detail?.versionId;
+  const states = diagramStates(items, issues, joins, versionId);
   const edges = new Set(
-    joins.flatMap((join) =>
-      join.arrived.map((source) =>
-        JSON.stringify([source, join.bpmnElementId]),
+    joins
+      .filter((join) => !caller(join.scopePath))
+      .flatMap((join) =>
+        join.arrived.map((source) =>
+          JSON.stringify([source, join.bpmnElementId]),
+        ),
       ),
-    ),
   );
-  const allIssues = element
-    ? issues.filter((issue) => issue.bpmnElementId === element)
-    : issues;
   const shown = element
-    ? items.filter((item) => item.bpmnElementId === element)
+    ? items.filter(
+        (item) =>
+          item.id === executionId ||
+          diagramActivity(item, versionId) === element,
+      )
     : items;
+  const allIssues = element
+    ? issues.filter((issue) => {
+        const item = activityForIssue(issue, items);
+        return item ? shown.includes(item) : issue.bpmnElementId === element;
+      })
+    : issues;
   const active =
     shown.find((item) => item.id === executionId) ??
     (element && shown.length === 1 ? shown[0] : undefined);
   const service = active?.kind === "service" ? active.id : undefined;
   const visibleJoins = element
-    ? joins.filter((join) => join.bpmnElementId === element)
+    ? joins.filter(
+        (join) => (caller(join.scopePath) ?? join.bpmnElementId) === element,
+      )
     : joins;
   const name = (nodeId: string) => names.get(nodeId) || nameFromId(nodeId);
+  const joinName = (join: WaitingJoin, nodeId: string) =>
+    caller(join.scopePath) ? nameFromId(nodeId) : name(nodeId);
 
   return (
     <>
@@ -336,7 +382,13 @@ export function Instance({
           <section className="panel flow" aria-labelledby="execution-heading">
             <div className="subheading">
               <h2 id="execution-heading">
-                {element ? name(element) : "Execution details"}
+                {element
+                  ? active &&
+                    active.versionId !== versionId &&
+                    active.bpmnElementId === element
+                    ? activityName(active)
+                    : name(element)
+                  : "Execution details"}
               </h2>
               {element && <a href={instanceHref(id)}>Show all activities</a>}
             </div>
@@ -353,17 +405,25 @@ export function Instance({
                     className="wait-note"
                     key={JSON.stringify([join.bpmnElementId, join.scopePath])}
                   >
-                    <strong>{name(join.bpmnElementId)}</strong>
+                    <strong>{joinName(join, join.bpmnElementId)}</strong>
                     {scopeLabel(join.scopePath, names) && (
                       <span className="muted cell-sub">
                         {scopeLabel(join.scopePath, names)}
                       </span>
                     )}
                     <div>
-                      Waiting for {join.waitingFor.map(name).join(", ")}.
+                      Waiting for{" "}
+                      {join.waitingFor
+                        .map((nodeId) => joinName(join, nodeId))
+                        .join(", ")}
+                      .
                     </div>
                     <div className="muted">
-                      Arrived from {join.arrived.map(name).join(", ")}.
+                      Arrived from{" "}
+                      {join.arrived
+                        .map((nodeId) => joinName(join, nodeId))
+                        .join(", ")}
+                      .
                     </div>
                   </li>
                 ))}
@@ -414,8 +474,10 @@ export function Instance({
                               active?.id === item.id ? "true" : undefined
                             }
                           >
-                            {names.get(item.bpmnElementId) ??
-                              activityName(item)}
+                            {item.versionId === versionId
+                              ? (names.get(item.bpmnElementId) ??
+                                activityName(item))
+                              : activityName(item)}
                           </a>
                           <span className="muted cell-sub">{item.id}</span>
                           {scopeLabel(item.scopePath, names) && (

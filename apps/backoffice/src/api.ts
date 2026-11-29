@@ -33,9 +33,14 @@ export interface InstanceDetail extends InstanceSummary {
     readonly title: string;
     readonly detail?: string;
     readonly bpmnElementId?: string;
+    readonly taskId?: string;
     readonly serviceExecutionId?: string;
   }[];
   readonly activities: readonly Activity[];
+}
+
+interface ExecutionScope extends SubProcessExecution {
+  readonly targetVersionId?: string;
 }
 
 export interface Activity {
@@ -52,14 +57,14 @@ export interface Activity {
   readonly dueAt?: string;
   readonly role?: string;
   readonly assignee?: string;
-  readonly scopePath?: readonly SubProcessExecution[];
+  readonly scopePath?: readonly ExecutionScope[];
 }
 
 export interface WaitingJoin {
   readonly bpmnElementId: string;
   readonly arrived: readonly string[];
   readonly waitingFor: readonly string[];
-  readonly scopePath?: readonly SubProcessExecution[];
+  readonly scopePath?: readonly ExecutionScope[];
 }
 
 export type AgeBand = "under-hour" | "under-day" | "day-or-more";
@@ -148,8 +153,16 @@ function count(value: unknown): number {
 function scope(value: unknown) {
   if (value === undefined) return undefined;
   const path = readScopePath(value);
-  if (!path) throw new Error("Invalid activity scope");
-  return path;
+  if (!path || !Array.isArray(value)) throw new Error("Invalid activity scope");
+  return path.map(
+    (entry, index): ExecutionScope => ({
+      ...entry,
+      ...optional(
+        "targetVersionId",
+        optionalString(record(value[index], "activity scope").targetVersionId),
+      ),
+    }),
+  );
 }
 
 function withQuery(path: string, values: Query) {
@@ -241,8 +254,8 @@ function liveActivity(
   return readActivity({
     ...task,
     instanceId: summary.id,
-    modelId: summary.modelId,
-    versionId: summary.versionId,
+    modelId: task.modelId ?? summary.modelId,
+    versionId: task.versionId ?? summary.versionId,
     kind,
     state:
       kind === "user" && task.assignee !== undefined ? "claimed" : task.state,
@@ -321,6 +334,7 @@ export async function instance(id: string): Promise<InstanceDetail> {
         title: string(issue.title),
         ...optional("detail", optionalString(issue.detail)),
         ...optional("bpmnElementId", optionalString(issue.bpmnElementId)),
+        ...optional("taskId", optionalString(issue.taskId)),
         ...optional(
           "serviceExecutionId",
           optionalString(issue.serviceExecutionId),

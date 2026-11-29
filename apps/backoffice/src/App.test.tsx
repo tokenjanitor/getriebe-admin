@@ -208,3 +208,65 @@ test("renders only fresh instance data after a session expires and the next logi
   );
   assert.equal(screen.queryByText("Old execution"), null);
 });
+
+test("marks the caller even when its called model reuses a caller task ID", async () => {
+  route("#/instances/instance-1");
+  const xml = `<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+    xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC">
+    <bpmn:process id="Parent">
+      <bpmn:callActivity id="Call" name="Call review" />
+      <bpmn:userTask id="Check" name="Caller check" />
+    </bpmn:process>
+    <bpmndi:BPMNDiagram><bpmndi:BPMNPlane bpmnElement="Parent">
+      <bpmndi:BPMNShape bpmnElement="Call"><dc:Bounds x="0" y="0" width="140" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="Check"><dc:Bounds x="160" y="0" width="140" height="80" /></bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+    </bpmn:definitions>`;
+  const fetch = vi.fn(async (path: string) => {
+    if (path === "/api/v1/admin/problems") return emptyPage();
+    if (path === "/api/v1/model-versions/v1/bpmn") return new Response(xml);
+    if (path === "/api/v1/admin/instances/instance-1/execution")
+      return Response.json({
+        waitingJoins: [],
+        activities: [
+          {
+            id: "child-task",
+            instanceId: "instance-1",
+            modelId: "review",
+            versionId: "v2",
+            bpmnElementId: "Check",
+            name: "Called check",
+            kind: "user",
+            state: "open",
+            openedAt: asOf,
+            scopePath: [
+              { id: "call:1", bpmnElementId: "Call", targetVersionId: "v2" },
+            ],
+          },
+        ],
+      });
+    assert.equal(path, "/api/v1/instances/instance-1");
+    return Response.json({
+      id: "instance-1",
+      modelId: "request",
+      versionId: "v1",
+      status: "active",
+      createdAt: asOf,
+      issues: [],
+      userTasks: [],
+      serviceTasks: [],
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(<App />);
+  const call = await screen.findByRole("link", { name: "Call review, open" });
+  assert.equal(
+    screen.queryByRole("link", { name: "Caller check, open" }),
+    null,
+  );
+  const target = call.getAttribute("href");
+  assert.ok(target);
+  location.hash = target;
+  await screen.findByRole("heading", { name: "Call review" });
+  assert.ok(screen.getByRole("link", { name: "Called check" }));
+});
