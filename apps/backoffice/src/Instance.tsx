@@ -268,6 +268,7 @@ export function Instance({
   const items = view?.history?.activities ?? detail?.activities ?? [];
   const joins = view?.history?.waitingJoins ?? [];
   const issues = detail?.issues ?? [];
+  const modeledErrors = detail?.modeledErrors ?? [];
   const versionId = detail?.versionId;
   const states = diagramStates(items, issues, joins, versionId);
   const edges = new Set(
@@ -428,6 +429,57 @@ export function Instance({
                   </li>
                 ))}
               </ul>
+            )}
+            {!element && modeledErrors.length > 0 && (
+              <section aria-label="BPMN Error history">
+                <h3>BPMN Error history</h3>
+                <ul className="plain-list">
+                  {modeledErrors.map(
+                    ({ at, errorCode, source, scopePath, handler }) => (
+                      <li
+                        className="wait-note"
+                        key={`${at}/${source.bpmnElementId}/${scopePath?.at(-1)?.id ?? source.versionId}`}
+                      >
+                        <strong>{errorCode}</strong>
+                        <time className="muted cell-sub" dateTime={at}>
+                          {displayDate(at)}
+                        </time>
+                        <div>
+                          Error End Event <code>{source.bpmnElementId}</code> in
+                          version <code>{source.versionId}</code>
+                        </div>
+                        {handler ? (
+                          <div>
+                            Error Boundary Event{" "}
+                            <code>{handler.bpmnElementId}</code> in version{" "}
+                            <code>{handler.versionId}</code> handled execution{" "}
+                            <code>{handler.callExecutionId}</code>.
+                          </div>
+                        ) : (
+                          <div>Unhandled</div>
+                        )}
+                        {scopePath && (
+                          <ol aria-label="Execution path">
+                            {scopePath.map((scope) => (
+                              <li key={scope.id}>
+                                <code>{scope.bpmnElementId}</code> ·{" "}
+                                <code>{scope.id}</code>
+                                {scope.targetVersionId && (
+                                  <>
+                                    {" "}
+                                    · version{" "}
+                                    <code>{scope.targetVersionId}</code>
+                                  </>
+                                )}
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </section>
             )}
             {allIssues.length > 0 && (
               <ul className="plain-list">

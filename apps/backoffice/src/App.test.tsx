@@ -270,3 +270,60 @@ test("marks the caller even when its called model reuses a caller task ID", asyn
   await screen.findByRole("heading", { name: "Call review" });
   assert.ok(screen.getByRole("link", { name: "Called check" }));
 });
+
+test("shows the source, catch and versioned scope of modeled errors", async () => {
+  location.hash = "#/instances/instance-1";
+  const modeledError = {
+    at: asOf,
+    errorCode: "REVIEW_BASIS_CHANGED",
+    source: { bpmnElementId: "ThrowReviewChange", versionId: "review-v2" },
+    scopePath: [
+      {
+        id: "scope:4",
+        bpmnElementId: "ReviewCall",
+        targetVersionId: "review-v2",
+      },
+    ],
+    handler: {
+      bpmnElementId: "CatchReviewChange",
+      versionId: "order-v1",
+      callExecutionId: "scope:4",
+    },
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/api/v1/admin/problems") return emptyPage();
+      if (path === "/api/v1/model-versions/order-v1/bpmn")
+        return new Response("", { status: 404 });
+      if (path === "/api/v1/admin/instances/instance-1/execution")
+        return Response.json({ activities: [], waitingJoins: [] });
+      assert.equal(path, "/api/v1/instances/instance-1");
+      return Response.json({
+        id: "instance-1",
+        modelId: "order",
+        versionId: "order-v1",
+        status: "failed",
+        createdAt: asOf,
+        modeledErrors: [modeledError],
+        issues: [],
+        userTasks: [],
+        serviceTasks: [],
+      });
+    }),
+  );
+  render(<App />);
+  const history = await screen.findByRole("region", {
+    name: "BPMN Error history",
+  });
+  for (const piece of [
+    "REVIEW_BASIS_CHANGED",
+    "ThrowReviewChange",
+    "CatchReviewChange",
+    "scope:4",
+    "review-v2",
+    "order-v1",
+  ])
+    assert.ok(history.textContent?.includes(piece));
+  assert.ok(screen.getByText("Failed"));
+});

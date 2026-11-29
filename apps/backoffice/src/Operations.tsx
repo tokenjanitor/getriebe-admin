@@ -340,6 +340,7 @@ export function InstanceList({
             <option value="">All statuses</option>
             <option value="active">Running</option>
             <option value="completed">Completed</option>
+            <option value="failed">Failed</option>
           </select>
         </label>
         <button className="button button-secondary" type="submit">
@@ -595,12 +596,19 @@ export function ProblemList({ onAuth }: { onAuth: AuthFailure }) {
                       <a
                         href={instanceHref(
                           problem.instanceId,
-                          problem.bpmnElementId,
+                          problem.modeledError
+                            ? undefined
+                            : problem.bpmnElementId,
                           problem.serviceExecutionId ?? problem.taskId,
                         )}
                       >
                         {problem.title}
                       </a>
+                      {problem.modeledError && (
+                        <code className="cell-sub">
+                          {problem.modeledError.errorCode}
+                        </code>
+                      )}
                     </td>
                     <td>
                       <a href={instanceHref(problem.instanceId)}>

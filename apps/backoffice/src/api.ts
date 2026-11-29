@@ -5,6 +5,21 @@ export interface Page<T> {
   readonly nextCursor?: string;
 }
 
+export interface ModeledError {
+  readonly errorCode: string;
+  readonly at: string;
+  readonly source: {
+    readonly bpmnElementId: string;
+    readonly versionId: string;
+  };
+  readonly scopePath?: readonly ExecutionScope[];
+  readonly handler?: {
+    readonly bpmnElementId: string;
+    readonly versionId: string;
+    readonly callExecutionId: string;
+  };
+}
+
 export interface Problem {
   readonly id: string;
   readonly modelId: string;
@@ -14,6 +29,7 @@ export interface Problem {
   readonly type: string;
   readonly bpmnElementId?: string;
   readonly lastOccurredAt?: string;
+  readonly modeledError?: ModeledError;
   readonly taskId?: string;
   readonly serviceExecutionId?: string;
 }
@@ -23,11 +39,12 @@ export interface InstanceSummary {
   readonly modelId: string;
   readonly versionId: string;
   readonly title?: string;
-  readonly status: "active" | "completed";
+  readonly status: "active" | "completed" | "failed";
   readonly createdAt: string;
 }
 
 export interface InstanceDetail extends InstanceSummary {
+  readonly modeledErrors?: readonly ModeledError[];
   readonly issues: readonly {
     readonly key: string;
     readonly title: string;
@@ -187,6 +204,33 @@ function readPage<T>(
   };
 }
 
+function readModeledError(value: unknown): ModeledError {
+  const item = record(value, "BPMN Error");
+  const source = record(item.source, "Error End Event");
+  const handler =
+    item.handler === undefined
+      ? undefined
+      : record(item.handler, "Error Boundary Event");
+  return {
+    at: string(item.at),
+    errorCode: string(item.errorCode),
+    source: {
+      bpmnElementId: string(source.bpmnElementId),
+      versionId: string(source.versionId),
+    },
+    ...optional("scopePath", scope(item.scopePath)),
+    ...(handler === undefined
+      ? {}
+      : {
+          handler: {
+            bpmnElementId: string(handler.bpmnElementId),
+            versionId: string(handler.versionId),
+            callExecutionId: string(handler.callExecutionId),
+          },
+        }),
+  };
+}
+
 function readProblem(value: unknown): Problem {
   const item = record(value, "problem response");
   return {
@@ -196,6 +240,12 @@ function readProblem(value: unknown): Problem {
     versionId: string(item.versionId),
     title: string(item.title),
     type: optionalString(item.type) ?? "workflow",
+    ...optional(
+      "modeledError",
+      item.modeledError === undefined
+        ? undefined
+        : readModeledError(item.modeledError),
+    ),
     ...optional("bpmnElementId", optionalString(item.bpmnElementId)),
     ...optional("lastOccurredAt", optionalString(item.lastOccurredAt)),
     ...optional("taskId", optionalString(item.taskId)),
@@ -205,7 +255,11 @@ function readProblem(value: unknown): Problem {
 
 function readSummary(value: unknown): InstanceSummary {
   const item = record(value, "process instance");
-  if (item.status !== "active" && item.status !== "completed")
+  if (
+    item.status !== "active" &&
+    item.status !== "completed" &&
+    item.status !== "failed"
+  )
     throw new Error("Invalid instance status");
   return {
     id: string(item.id),
@@ -320,6 +374,12 @@ export async function instance(id: string): Promise<InstanceDetail> {
   const summary = readSummary(item);
   return {
     ...summary,
+    ...optional(
+      "modeledErrors",
+      item.modeledErrors === undefined
+        ? undefined
+        : array(item.modeledErrors, readModeledError),
+    ),
     issues: array(item.issues, (value) => {
       const issue = record(value, "instance issue");
       return {
