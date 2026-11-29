@@ -1,3 +1,8 @@
+export interface SubProcessExecution {
+  readonly id: string;
+  readonly bpmnElementId: string;
+}
+
 export interface TaskSummary {
   readonly id: string;
   readonly instanceId: string;
@@ -7,6 +12,7 @@ export interface TaskSummary {
   readonly state: string;
   readonly createdAt: string;
   readonly dueAt?: string;
+  readonly scopePath?: readonly SubProcessExecution[];
   readonly multiInstance?: {
     readonly roundId: string;
     readonly index: number;
@@ -58,6 +64,31 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function readScopePath(
+  value: unknown,
+): readonly SubProcessExecution[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length === 0)
+    throw new GetriebeError(
+      "invalid-response",
+      "Invalid Sub-Process execution path",
+    );
+  return value.map((entry: unknown) => {
+    if (
+      !record(entry) ||
+      typeof entry.id !== "string" ||
+      entry.id.length === 0 ||
+      typeof entry.bpmnElementId !== "string" ||
+      entry.bpmnElementId.length === 0
+    )
+      throw new GetriebeError(
+        "invalid-response",
+        "Invalid Sub-Process execution path",
+      );
+    return { id: entry.id, bpmnElementId: entry.bpmnElementId };
+  });
+}
+
 function task(value: unknown): TaskSummary {
   if (
     !record(value) ||
@@ -73,6 +104,7 @@ function task(value: unknown): TaskSummary {
   )
     throw new GetriebeError("invalid-response", "Invalid task response");
   const dueAt = value.dueAt;
+  const scopePath = readScopePath(value.scopePath);
   if (
     dueAt !== undefined &&
     (typeof dueAt !== "string" ||
@@ -141,6 +173,7 @@ function task(value: unknown): TaskSummary {
     state: value.state,
     createdAt: value.createdAt,
     ...(dueAt === undefined ? {} : { dueAt }),
+    ...(scopePath === undefined ? {} : { scopePath }),
     ...(multiInstance === undefined ? {} : { multiInstance }),
     actions: value.actions,
     ...(assignee === undefined ? {} : { assignee }),

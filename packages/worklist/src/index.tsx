@@ -301,6 +301,14 @@ export function Worklist({
                     <p>
                       Process {item.modelId} · Instance {item.instanceId}
                     </p>
+                    {item.scopePath !== undefined && (
+                      <p>
+                        Sub-Process{" "}
+                        {item.scopePath
+                          .map(({ bpmnElementId }) => bpmnElementId)
+                          .join(" › ")}
+                      </p>
+                    )}
                     <p>{item.assignee ? "Assigned" : "Available"}</p>
                     {item.dueAt !== undefined && (
                       <p>

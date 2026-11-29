@@ -40,6 +40,14 @@ test("an administrator can inspect a listed process instance", async () => {
           id: "instance-1",
           status: "running",
           issues: [{ title: "Assignment failed" }],
+          serviceTasks: [
+            {
+              id: "service-1",
+              bpmnElementId: "evaluateReview",
+              state: "completed",
+              scopePath: [{ id: "scope:3", bpmnElementId: "reviewRound" }],
+            },
+          ],
         }),
       ),
     );
@@ -50,6 +58,9 @@ test("an administrator can inspect a listed process instance", async () => {
     screen.getByRole("button", { name: /view instance instance-1/i }),
   );
   assert.ok(await screen.findByText("Status: running"));
+  assert.ok(
+    screen.getByText("evaluateReview · completed · reviewRound (scope:3)"),
+  );
   assert.equal(fetch.mock.calls[1]?.[0], "/api/v1/instances/instance-1");
 });
 

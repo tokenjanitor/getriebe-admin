@@ -326,6 +326,26 @@ export function App() {
                   </div>
                   <p className="identifier">{detail.id}</p>
                   <p>Status: {detail.status}</p>
+                  {detail.scopedTasks.length > 0 && (
+                    <>
+                      <h3>Sub-Process work</h3>
+                      <ul>
+                        {detail.scopedTasks.map(
+                          ({ id, bpmnElementId, state, scopePath }) => (
+                            <li key={id}>
+                              {bpmnElementId} · {state} ·{" "}
+                              {scopePath
+                                .map(
+                                  ({ id, bpmnElementId }) =>
+                                    `${bpmnElementId} (${id})`,
+                                )
+                                .join(" › ")}
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    </>
+                  )}
                   <h3>Reported problems</h3>
                   {detail.issues.length === 0 ? (
                     <p>No open problems.</p>

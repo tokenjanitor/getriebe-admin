@@ -1,3 +1,5 @@
+import { readScopePath, type SubProcessExecution } from "@getriebe/http-client";
+
 export interface Problem {
   readonly id: string;
   readonly modelId: string;
@@ -108,10 +110,42 @@ export async function logout(): Promise<void> {
   if (!response.ok) throw new ApiError(response.status);
 }
 
+interface ScopedTask {
+  readonly id: string;
+  readonly bpmnElementId: string;
+  readonly state: string;
+  readonly scopePath: readonly SubProcessExecution[];
+}
+
+function scopedTasks(value: unknown): readonly ScopedTask[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("Invalid instance tasks");
+  return value.flatMap((task: unknown) => {
+    if (!record(task) || task.scopePath === undefined) return [];
+    const scopePath = readScopePath(task.scopePath);
+    if (
+      !scopePath ||
+      typeof task.id !== "string" ||
+      typeof task.bpmnElementId !== "string" ||
+      typeof task.state !== "string"
+    )
+      throw new Error("Invalid scoped task");
+    return [
+      {
+        id: task.id,
+        bpmnElementId: task.bpmnElementId,
+        state: task.state,
+        scopePath,
+      },
+    ];
+  });
+}
+
 export async function instance(instanceId: string): Promise<{
   readonly id: string;
   readonly status: string;
   readonly issues: readonly string[];
+  readonly scopedTasks: readonly ScopedTask[];
 }> {
   const value = await request(`/instances/${encodeURIComponent(instanceId)}`);
   if (
@@ -124,6 +158,10 @@ export async function instance(instanceId: string): Promise<{
   return {
     id: value.id,
     status: value.status,
+    scopedTasks: [
+      ...scopedTasks(value.userTasks),
+      ...scopedTasks(value.serviceTasks),
+    ],
     issues: value.issues.map((issue: unknown) =>
       record(issue) && typeof issue.title === "string"
         ? issue.title

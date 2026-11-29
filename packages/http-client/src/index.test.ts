@@ -129,6 +129,7 @@ test("reads a parallel review member from the worklist response", async () => {
   const review = {
     ...sample,
     multiInstance: { roundId: "round", index: 0, item: "budget" },
+    scopePath: [{ id: "scope:3", bpmnElementId: "reviewRound" }],
   };
   const send = vi
     .fn<typeof fetch>()
