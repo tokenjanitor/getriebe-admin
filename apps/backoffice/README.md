@@ -1,4 +1,4 @@
-# Backoffice
+# Getriebe Admin
 
 The initial backoffice contains the administrator's open process problem list
 and a read-only instance detail. Sign in with a Getriebe administrator account.
@@ -11,7 +11,7 @@ The Vite development server listens on loopback and proxies `/api` to
 The development proxy forwards a browser origin only after matching its own
 origin; other origins remain subject to the server's checks.
 
-`pnpm --filter @getriebe/backoffice build` creates static assets under `dist`.
+`pnpm --filter @getriebe/admin build` creates static assets under `dist`.
 For a deployed build, the host must serve those assets and route `/api` to the
 Getriebe server under the same origin, with the server's documented session,
 cookie, CSRF and trusted proxy requirements. The Vite proxy is for development

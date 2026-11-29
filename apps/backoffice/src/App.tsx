@@ -157,7 +157,7 @@ export function App() {
     <main className="shell">
       <header className="masthead">
         <a className="brand" href="/">
-          Getriebe <span>Backoffice</span>
+          Getriebe <span>Admin</span>
         </a>
         <div className="header-actions">
           <span className="context">Administration</span>

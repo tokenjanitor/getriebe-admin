@@ -1,5 +1,5 @@
 {
-  "name": "getriebe-ui",
+  "name": "getriebe-admin",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.23.0",
@@ -7,17 +7,14 @@
     "node": ">=26.13.1 <27"
   },
   "scripts": {
-    "build": "pnpm -r build",
-    "build:packages": "pnpm -r --filter './packages/**' build",
+    "build": "pnpm --filter @getriebe/admin build",
     "check": "biome check --error-on-warnings . && pnpm build && vitest run",
-    "dev": "pnpm --filter @getriebe/backoffice dev",
-    "dev:worklist": "pnpm build:packages && pnpm --filter @getriebe/worklist-lab dev",
+    "dev": "pnpm --filter @getriebe/admin dev",
     "format": "biome format --write .",
     "lint": "biome lint --error-on-warnings .",
-    "test": "pnpm build:packages && vitest run",
-    "test:watch": "pnpm build:packages && vitest watch",
-    "typecheck": "pnpm build:packages && pnpm -r --filter './apps/**' typecheck",
-    "registry:auth": "npx --yes google-artifactregistry-auth@3.5.0"
+    "test": "vitest run",
+    "test:watch": "vitest watch",
+    "typecheck": "pnpm --filter @getriebe/admin typecheck"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
