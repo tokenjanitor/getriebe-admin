@@ -1,2 +1,5 @@
 packages:
   - apps/*
+
+minimumReleaseAgeExclude:
+  - '@getriebe/http-client@0.1.0'
